@@ -30,10 +30,16 @@ export interface SaveSiteRequest {
   maintenanceMessage?: string
 }
 
+/**
+ * How long to wait for /api/site (ms). With the API's server down, the host can take up to a minute to say so (a 502),
+ * and visitors would look at placeholders until then: past this, it counts as unreachable (and is asked again).
+ */
+export const SITE_TIMEOUT_MS = 10_000
+
 export const siteEndpoints = {
-  /** Public. Which pages and features visitors see, and whether the site is under maintenance. */
+  /** Public. Which pages and features visitors see, and whether the site is under maintenance. Gives up after SITE_TIMEOUT_MS. */
   status(signal?: AbortSignal): Promise<SiteStatus> {
-    return get<SiteStatus>('/api/site', { signal })
+    return get<SiteStatus>('/api/site', { signal, timeout: SITE_TIMEOUT_MS })
   },
 
   /** Admin only. Changes what's given; the rest stays. */

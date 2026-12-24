@@ -70,7 +70,11 @@ export function fakeHttp(answer: (request: SentRequest) => Answer) {
       this.request.body = typeof body === 'string' ? JSON.parse(body) : body
       requests.push(this.request)
       const reply = answer(this.request)
-      if (reply === 'never') return
+      if (reply === 'never') {
+        // As a browser does: gives up after the request's own time limit, if it has one.
+        if (this.timeout > 0) setTimeout(() => this.ontimeout?.(), this.timeout)
+        return
+      }
       // Answered later, as a server would.
       setTimeout(() => {
         if (reply === 'network-error') {
