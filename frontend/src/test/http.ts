@@ -36,6 +36,9 @@ export function fakeHttp(answer: (request: SentRequest) => Answer) {
       addEventListener: (type: string, listener: (event: ProgressEvent) => void) => {
         if (type === 'progress') this.uploadListeners.push(listener)
       },
+      removeEventListener: (_type: string, listener: (event: ProgressEvent) => void) => {
+        this.uploadListeners = this.uploadListeners.filter((kept) => kept !== listener)
+      },
     }
     onloadend: (() => void) | null = null
     onerror: ((event: ProgressEvent) => void) | null = null
