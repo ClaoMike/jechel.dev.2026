@@ -3,7 +3,7 @@
 # Build context: this folder.
 FROM postgres:16-alpine
 RUN apk add --no-cache curl
-COPY backup.sh restore.sh /backup/
+COPY common.sh backup.sh restore.sh /backup/
 RUN chmod +x /backup/*.sh
 # Root, so it can write to a freshly mounted volume (owned by root); it's alone in its container.
 ENTRYPOINT []

@@ -10,7 +10,7 @@ Hosting, the deploy pipeline and setting up the services. Part of the [README](.
 | `/api/*` on the site | A Pages Function (`frontend/functions/api/[[path]].ts`) | Deployed with the site. Forwards to the API |
 | API | Sliplane (Germany), one €9 server (1 vCPU, 1 GB): the image from `backend/Dockerfile` | Built in `deploy.yml`, pushed to the GitHub container registry, run through Sliplane's deploy hook |
 | Database | PostgreSQL 16 on the same server, on a Sliplane volume | Migrations run when the API starts (`appsettings.Production.json`) |
-| Backups | A third service on the server (`backend/db-backup/`): `pg_dump` every night to a volume Sliplane copies off the server daily | Built and deployed with the API |
+| Backups | A third service on the server (`backend/db-backup/`): the database and the uploaded files, every night, to a volume Sliplane copies off the server daily | Built and deployed with the API |
 
 ```mermaid
 flowchart LR
@@ -70,21 +70,34 @@ sign-in alerts and device list.
 
 ### Backups
 
-`backend/db-backup/` is a `postgres:16-alpine` image with two scripts. `backup.sh` dumps the database every night at
-`BACKUP_HOUR` (UTC, default 3) with `pg_dump --format=custom` as `<weekday>.dump`: seven files, each night replacing last
-week's, so the last seven days are always there. They go into `BACKUP_DIR`, a volume on the server (written next to the
-old one and moved into place, so a copy of the folder never holds half a dump), which Sliplane copies off the server
-every day and keeps for 7 days. That costs nothing extra; Sliplane's object storage (the `S3_*` settings, uploaded with
-`curl --aws-sigv4`) also works, for €5 a month. Sliplane's daily copy of the database's own volume can catch it
-mid-write; a finished dump can't be. A failure rings the phone (`NTFY_URL`, `NTFY_TOKEN`), and the service keeps going.
+`backend/db-backup/` is a `postgres:16-alpine` image with two scripts (and what they share, `common.sh`). `backup.sh` backs
+the database up every night at `BACKUP_HOUR` (UTC, default 3), under the weekday's name, each night replacing last week's,
+so the last seven days are always there:
+
+| In `BACKUP_DIR` | What it is |
+| --------------- | ---------- |
+| `<weekday>.dump` | Everything but the uploaded files' contents (`pg_dump --format=custom`) |
+| `<weekday>.files` | The uploaded files there were that day (id, name, type, date, size) |
+| `files/<id>` | Each uploaded file, once: they never change, so only new ones are copied. Deleted when no day lists it any more |
+
+**The uploaded files are read 4 MB at a time, not by `pg_dump`.** It reads each file whole, and needs several times its size in
+memory, in the database as well as in the backup. In December 2026 that filled the 1 GB server: the backup hung halfway
+through `stored_files` for two weeks, and the site was down with it. A backup is also stopped after `BACKUP_TIMEOUT` (seconds,
+default 3600), so a stuck one can't hold on to the server.
+
+`BACKUP_DIR` is a volume on the server (each file is written next to its place and moved there, so a copy of the folder never
+holds half of one), which Sliplane copies off the server every day and keeps for 7 days. That costs nothing extra;
+Sliplane's object storage (the `S3_*` settings, uploaded with `curl --aws-sigv4`) also works, for €5 a month (there,
+`files/` is never cleaned up). Sliplane's daily copy of the database's own volume can catch it mid-write; a finished dump
+can't be. A failure, or running out of time, rings the phone (`NTFY_URL`, `NTFY_TOKEN`), and the service keeps going.
 `RUN_NOW=1` takes one as it starts.
 
 **Restoring:** set the backup service's **Override CMD** to `/backup/restore.sh wed` (the day to go back to) and deploy it:
-it restores `wed.dump` over the database (`pg_restore --clean --single-transaction`), then waits. Set the CMD back to
-empty and deploy again. To go back further than a week, restore an older copy of the backups volume in Sliplane first
-(it comes back as a new volume: attach it to the backup service), then run the same. Tried end to end against a
-Postgres 16 container, with a volume and with an S3 stand-in (RustFS): dump, change the data, restore, the data is
-back; a wrong password rings ntfy with the token.
+it checks that nothing is missing, restores `wed.dump` over the database (`pg_restore --clean --single-transaction`), puts the
+uploaded files back one by one, then waits. Set the CMD back to empty and deploy again. Dumps from before the files were
+kept apart (all in one) restore the same way. A restore needs about twice the largest file's size in memory. To go back
+further than a week, restore an older copy of the backups volume in Sliplane first (it comes back as a new volume: attach it to
+the backup service), then run the same.
 
 ### Setting up Sliplane (once)
 

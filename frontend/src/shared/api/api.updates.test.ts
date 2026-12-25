@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SITE } from '@/test/fixtures/site'
 import { DEFAULT_WORDING } from '@/test/fixtures/updateEmails'
 import { fakeHttp } from '@/test/http'
 import { api, ApiError } from './api'
+import { SITE_TIMEOUT_MS } from './endpoints/site'
 
 // The real requests behind email updates, the site's switches and Buy me a coffee, over a fake network.
 describe('api.updates', () => {
@@ -99,6 +100,20 @@ describe('api.updates', () => {
 })
 
 describe('api.site', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it("gives up on an API that doesn't answer in time, as if it couldn't be reached", async () => {
+    vi.useFakeTimers()
+    fakeHttp(() => 'never')
+    const asked = api.site.status().catch((e: unknown) => e)
+
+    await vi.advanceTimersByTimeAsync(SITE_TIMEOUT_MS)
+
+    const error = (await asked) as ApiError
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error.status).toBe(0)
+  })
+
   it('reads what visitors see, and saves only the changes given', async () => {
     const { requests } = fakeHttp(() => ({ status: 200, body: SITE }))
 

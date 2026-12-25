@@ -326,7 +326,7 @@ start with everything on: `Site:PagesVisibleByDefault`.)
   theme switch, Vice's scene), without the tabs, the pages, the footer or the header's other buttons; you still see
   everything, with a reminder in the admin bar. Signing in (`/admin`) and the links in emails (`/updates/confirm`,
   `/updates/unsubscribe`) keep working; the screen itself has no admin link.
-- **When the API can't be reached** (down, or answering with errors), visitors get the same screen, saying so, and the page asks
+- **When the API can't be reached** (down, answering with errors, or not answering within 10 seconds), visitors get the same screen, saying so, and the page asks
   again every 30 seconds and comes back by itself.
 
 **Hosting the frontend on Cloudflare, the API elsewhere:** the SPA is static (Cloudflare Pages), so it stays up while the API is
